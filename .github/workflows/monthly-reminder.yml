@@ -1,6 +1,6 @@
 name: Monthly upload reminder
 
-# On the 2nd of each month: if the newest stored CMS month (data/months/) is older than this month,
+# On the 2nd of each month: if the newest stored CMS month (data/months/) is older than last month (the newest CMS posts),
 # open a GitHub issue that @mentions the owner (GitHub emails them).
 # On the 16th: if that reminder is still open, add a follow-up comment (another email).
 # The Build site workflow closes the reminder when a new file is uploaded.
@@ -34,10 +34,13 @@ jobs:
               d = dt.date.fromisoformat(json.load(open(path))["processing_date"])
               best = d if best is None or d > best else best
           today = dt.date.today()
-          stale = best is None or (best.year, best.month) < (today.year, today.month)
+          # CMS dates each file by the month before it is posted (the Nov file comes out around Dec 1),
+          # so in any month the file to expect is last month's.
+          due = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+          stale = best is None or (best.year, best.month) < (due.year, due.month)
           print(f"latest={best or 'none'}")
           print(f"stale={'true' if stale else 'false'}")
-          print(f"month={today.strftime('%B %Y')}")
+          print(f"month={due.strftime('%B %Y')}")
           PY
 
       - name: Open or follow up on the reminder
@@ -64,4 +67,4 @@ jobs:
 
       - name: Nothing to do
         if: steps.latest.outputs.stale != 'true'
-        run: echo "Newest upload (${{ steps.latest.outputs.latest }}) is from this month - no reminder needed."
+        run: echo "Newest upload (${{ steps.latest.outputs.latest }}) is current - no reminder needed."

@@ -54,7 +54,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data uploads
           if git diff --cached --quiet; then echo "Nothing new to store."; exit 0; fi
-          git commit -m "Store trimmed CMS data ($(ls data/months/*.csv | tail -1 | xargs basename .csv)) and remove national upload files"
+          git commit -m "Store trimmed CMS data ($(basename "$(ls data/months/*.csv | tail -1)" .csv)) and remove national upload files"
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
 
       - uses: actions/configure-pages@v5
@@ -65,13 +65,13 @@ jobs:
         with:
           path: site
 
-      - name: Close the monthly reminder if this month's file is in
+      - name: Close the monthly reminder once the newest CMS month is in
         if: steps.check.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           D=$(python3 -c "import json;print(json.load(open('site/data.json'))['meta']['cms_processing_date'] or '')")
-          if [ "${D:0:7}" = "$(date -u +%Y-%m)" ]; then
+          if [ -n "$D" ] && [[ "${D:0:7}" > "$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)" || "${D:0:7}" = "$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)" ]]; then
             for n in $(gh issue list --label upload-reminder --state open --json number --jq '.[].number' 2>/dev/null); do
               gh issue close "$n" --comment "Got it: the site now shows CMS data processed $D."
             done
