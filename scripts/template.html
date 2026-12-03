@@ -191,7 +191,7 @@
     <select id="sort" aria-label="Sort by"></select>
   </div>
   <div class="count" id="count"></div>
-  <div class="hint">Latest change, from this month's or last quarter's CMS update: <span class="chgkey chg-up" data-k="x">&#9650; better</span> <span class="chgkey chg-down" data-k="x">&#9660; worse</span> (point at the arrow to see when and the old value). Click any star rating or number to see its graph over time.</div>
+  <div class="hint">Compared with each score's last change, whenever it happened: <span class="chgkey chg-up" data-k="x">&#9650; better</span> <span class="chgkey chg-down" data-k="x">&#9660; worse</span> (point at the arrow to see when and the old value). Click any star rating or number to see its graph over time.</div>
   <div class="wrap rview">
     <table id="t">
       <thead><tr>
@@ -346,7 +346,6 @@ const CHG_DIR = { overall: 1, health: 1, staffing: 1, qm: 1, health_score: -1, t
   complaint_tags: -1, fines_usd: -1, rn: 1, lpn: 1, cna: 1, total: 1, weekend_total: 1, weekend_rn: 1, pt: 1,
   turnover_total: -1, turnover_rn: -1, admins_left: -1, residents: 0 };
 const CHG_MIN = { rn: 0.05, lpn: 0.05, cna: 0.05, total: 0.05, weekend_total: 0.05, weekend_rn: 0.05, pt: 0.02, turnover_total: 1, turnover_rn: 1 };
-const CHG_WINDOW = 3;  // months: a change counts if it showed up in the newest CMS month or the 3 before it (one quarter)
 function markChanges() {
   const t = DATA.meta.trends; if (!t || t.months.length < 2) return;
   const n = t.months.length, idx = m => +m.slice(0, 4) * 12 + +m.slice(5, 7), last = idx(t.months[n - 1]);
@@ -361,7 +360,6 @@ function markChanges() {
     while (j >= 0 && (ys[j] == null || Math.abs(ys[j] - b) < (CHG_MIN[k] || 1e-9))) j--;
     if (j < 0) return;
     let when = j + 1; while (when < n - 1 && ys[when] == null) when++;   // first month showing the new value
-    if (last - idx(t.months[when]) > CHG_WINDOW) return;                  // older than a quarter: no shading
     const a = ys[j], good = (b > a) === (dir > 0);
     el.classList.add(good ? "chg-up" : "chg-down");
     const tag = document.createElement("span");
