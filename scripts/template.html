@@ -83,6 +83,13 @@
   .tagbtn { font: inherit; font-size: 11px; margin-top: 5px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
   .award { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin: 3px 0 0; white-space: nowrap; }
   .award.Gold { background: #f6e3a1; color: #6b4e00; } .award.Silver { background: #e3e6ea; color: #3c4650; } .award.Bronze { background: #f0d2b8; color: #6e3b14; }
+  [data-tr].chg-up { background: #dcf3e2; } [data-tr].chg-down { background: #fbe1e4; }
+  .chg { display: inline-block; font-size: 10px; font-weight: 700; margin-left: 4px; vertical-align: 1px; color: var(--ink); }
+  .chgkey.chg-up { background: #dcf3e2; color: #1d6b38; } .chgkey.chg-down { background: #fbe1e4; color: #a3283a; }
+  .chg-up .chg { color: #1d6b38; } .chg-down .chg { color: #a3283a; }
+  @media (prefers-color-scheme: dark) { [data-tr].chg-up { background: #1f3a29; } [data-tr].chg-down { background: #45232a; }
+    .chg-up .chg { color: #8fdcaa; } .chg-down .chg { color: #f3a0ab; } }
+  .chgkey { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: 600; }
   [data-tr] { cursor: pointer; }
   td[data-tr]:hover, .fcard [data-tr]:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
   .hint { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
@@ -184,7 +191,7 @@
     <select id="sort" aria-label="Sort by"></select>
   </div>
   <div class="count" id="count"></div>
-  <div class="hint">Tip: click any star rating or number to see how it has changed month to month.</div>
+  <div class="hint">Since the previous CMS month: <span class="chgkey chg-up" data-k="x">&#9650; better</span> <span class="chgkey chg-down" data-k="x">&#9660; worse</span><span id="chgsince"></span>. Click any star rating or number to see its graph over time.</div>
   <div class="wrap rview">
     <table id="t">
       <thead><tr>
@@ -332,6 +339,33 @@ const tone = (k, v, higherBetter) => {
 const staffCell = (r, k, higherBetter) =>
   `<td class="num ${tone(k, r[k], higherBetter)}" data-tr="${r.ccn}:${k}">${fmtStaff(k, r[k])}${ADJ[k] && r[ADJ[k]] != null ? `<span class="adj">adj ${Number(r[ADJ[k]]).toFixed(2)}</span>` : ""}</td>`;
 
+
+// ---------------------------------------------------------------- change since the previous month
+// higher is better (+1), lower is better (-1), or no judgement (0); and how big a change must be to count
+const CHG_DIR = { overall: 1, health: 1, staffing: 1, qm: 1, health_score: -1, tags_last_standard: -1, health_tags_on_record: -1,
+  complaint_tags: -1, fines_usd: -1, rn: 1, lpn: 1, cna: 1, total: 1, weekend_total: 1, weekend_rn: 1, pt: 1,
+  turnover_total: -1, turnover_rn: -1, admins_left: -1, residents: 0 };
+const CHG_MIN = { rn: 0.05, lpn: 0.05, cna: 0.05, total: 0.05, weekend_total: 0.05, weekend_rn: 0.05, pt: 0.02, turnover_total: 1, turnover_rn: 1 };
+function markChanges() {
+  const t = DATA.meta.trends; if (!t || t.months.length < 2) return;
+  const n = t.months.length, prevLabel = new Date(t.months[n - 2] + "-15T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const since = document.getElementById("chgsince"); if (since) since.textContent = ` (${prevLabel})`;
+  document.querySelectorAll("[data-tr]").forEach(el => {
+    el.classList.remove("chg-up", "chg-down"); el.querySelector(":scope > .chg")?.remove();
+    const [ccn, k] = el.dataset.tr.split(":"), dir = CHG_DIR[k];
+    const ys = ((t.facilities[ccn] || {})[k]) || [], a = ys[n - 2], b = ys[n - 1];
+    if (!dir || a == null || b == null || Math.abs(b - a) < (CHG_MIN[k] || 1e-9)) return;
+    const good = (b > a) === (dir > 0);
+    el.classList.add(good ? "chg-up" : "chg-down");
+    const tag = document.createElement("span");
+    tag.className = "chg"; tag.innerHTML = b > a ? "&#9650;" : "&#9660;";
+    const fmt = v => k.startsWith("turnover") ? Number(v).toFixed(1) + "%" : k === "fines_usd" ? "$" + Number(v).toLocaleString() : (k in CHG_MIN ? Number(v).toFixed(2) : v);
+    tag.title = `${good ? "Better" : "Worse"} than ${prevLabel}: was ${fmt(a)}`;
+    tag.setAttribute("aria-label", tag.title);
+    (el.querySelector("dd") || el).appendChild(tag);
+  });
+}
+
 function render() {
   const q = document.getElementById("q").value.trim().toLowerCase();
   const region = document.getElementById("region").value;
@@ -433,6 +467,7 @@ function render() {
   sel.value = `${sortKey}:${sortDir}`;
   document.getElementById("count").textContent = `Showing ${list.length} of ${rows.length} facilities`;
   document.querySelectorAll("thead th[data-k]").forEach(th => th.setAttribute("aria-sort", th.dataset.k === sortKey ? (sortDir > 0 ? "ascending" : "descending") : "none"));
+  markChanges();
 }
 
 const LOW_FIRST = ["name", "last_standard_survey", "miles", "health_score", "turnover_total", "turnover_rn", "admins_left"];
