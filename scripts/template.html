@@ -102,7 +102,10 @@
   #trend .x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; line-height: 1; }
   #trend svg { display: block; width: 100%; height: auto; overflow: visible; }
   #trend svg text { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-  #trend .grid { stroke: var(--line); stroke-width: 1; }
+  #trend .grid { stroke: var(--line); stroke-width: 1; } #trend .grid.yr { stroke-dasharray: 2 3; }
+  #trend .trwrap { display: flex; align-items: flex-start; }
+  #trend .trwrap svg { width: auto; max-width: none; flex: none; }
+  #trend .tr-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
   #trend .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   #trend .ref { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
   #trend .dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
@@ -697,10 +700,15 @@ function openTrend(ccn, k, anchor) {
       `${d > 0 ? "Up" : "Down"} ${fmtTrend(k, Math.abs(Math.round(d * 100) / 100)).replace("&#9733;", d === 1 || d === -1 ? " star" : " stars")} since ${monthLabel(pts[0][0], true)}.`;
   }
   trendBox.querySelector(".sub").innerHTML = sub;
-  // geometry
-  const W = 306, H = 128, L = 40, R = 10, T = 8, B = 20, n = months.length;
-  const mi = months.map(m => +m.slice(0, 4) * 12 + +m.slice(5, 7)), span = (mi[n - 1] - mi[0]) || 1;
-  const x = i => n === 1 ? L + (W - L - R) / 2 : L + (mi[i] - mi[0]) * (W - L - R) / span;
+  // geometry: a fixed y-axis plus a plot that scrolls sideways, about 12 months wide on screen
+  trendBox.classList.add("open");
+  const plotEl = trendBox.querySelector(".plot");
+  const n = months.length, H = 128, L = 40, T = 8, B = 20, PADL = 10, PADR = 12;
+  const avail = Math.max(200, (plotEl.clientWidth || 306) - L);
+  const mi = months.map(m => +m.slice(0, 4) * 12 + +m.slice(5, 7)), span = (mi[n - 1] - mi[0]) || 0;
+  const ppm = Math.max((avail - PADL - PADR) / 11, span ? (avail - PADL - PADR) / span : 0);   // px per month
+  const PW = Math.max(avail, PADL + span * ppm + PADR);
+  const x = i => n === 1 ? avail / 2 : PADL + (mi[i] - mi[0]) * ppm;
   const vals = ys.concat(hasRef ? ref : []).filter(v => v != null);
   let lo, hi, ticks;
   if (kind === "stars") { lo = 1; hi = 5; ticks = [1, 2, 3, 4, 5]; }
@@ -714,22 +722,30 @@ function openTrend(ccn, k, anchor) {
   const y = v => T + (H - T - B) * (1 - (v - lo) / ((hi - lo) || 1));
   const tickTxt = t => kind === "stars" ? t + "★" : k === "fines_usd" ? (t >= 1000 ? "$" + (t / 1000) + "k" : "$" + t) : k.startsWith("turnover") ? t + "%" : t;
   const path = arr => { let d = "", pen = false; arr.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); pen = true; }); return d; };
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} by month">`;
-  svg += ticks.map(t => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 3}" text-anchor="end">${tickTxt(t)}</text>`).join("");
-  let lastX = -1e9; const keep = new Set();
-  for (let i = n - 1; i >= 0; i--) if (lastX - x(i) >= 40 || i === n - 1) { keep.add(i); lastX = x(i); }
-  svg += months.map((m, i) => keep.has(i) ? `<text x="${x(i)}" y="${H - 5}" text-anchor="middle">${monthLabel(m)}</text>` : "").join("");
+  let yax = `<svg class="tr-y" width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-hidden="true">`;
+  yax += ticks.map(t => `<text x="${L - 6}" y="${y(t) + 3}" text-anchor="end">${tickTxt(t)}</text>`).join("") + "</svg>";
+  let svg = `<svg width="${PW}" height="${H}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${esc(label)} by month">`;
+  svg += ticks.map(t => `<line class="grid" x1="0" x2="${PW}" y1="${y(t)}" y2="${y(t)}"/>`).join("");
+  // calendar labels every quarter (Jan, Apr, Jul, Oct), with a faint line at each new year
+  for (let m = mi[0]; m <= mi[n - 1]; m++) {
+    const mon = ((m - 1) % 12) + 1, yr = Math.floor((m - 1) / 12), xm = n === 1 ? x(0) : PADL + (m - mi[0]) * ppm;
+    if (mon === 1 && m !== mi[0]) svg += `<line class="grid yr" x1="${xm}" x2="${xm}" y1="${T}" y2="${H - B}"/>`;
+    if ((mon - 1) % 3 === 0 || n === 1) svg += `<text x="${xm}" y="${H - 5}" text-anchor="middle">${monthLabel(`${yr}-${String(mon).padStart(2, "0")}`)}</text>`;
+  }
   svg += `<line class="vline" y1="${T}" y2="${H - B}" x1="-10" x2="-10"/>`;
   if (hasRef) svg += `<path class="ref" d="${path(ref)}"/>`;
   svg += `<path class="ln" d="${path(ys)}"/>`;
   svg += ys.map((v, i) => v == null ? "" : `<circle class="dot" data-i="${i}" cx="${x(i)}" cy="${y(v)}" r="4"/>`).join("");
-  svg += months.map((m, i) => { const a = i ? (x(i - 1) + x(i)) / 2 : L - 10, b = i < n - 1 ? (x(i) + x(i + 1)) / 2 : W;
-    return `<rect class="hit" data-i="${i}" x="${n === 1 ? L : a}" y="0" width="${n === 1 ? W - L : b - a}" height="${H}"/>`; }).join("");
+  svg += months.map((m, i) => { const a = i ? (x(i - 1) + x(i)) / 2 : 0, b = i < n - 1 ? (x(i) + x(i + 1)) / 2 : PW;
+    return `<rect class="hit" data-i="${i}" x="${a}" y="0" width="${b - a}" height="${H}"/>`; }).join("");
   svg += "</svg>";
-  trendBox.querySelector(".plot").innerHTML = svg;
+  plotEl.innerHTML = `<div class="trwrap">${yax}<div class="tr-scroll">${svg}</div></div>`;
+  const sc = plotEl.querySelector(".tr-scroll");
+  sc.scrollLeft = sc.scrollWidth;
+  const scrollable = PW > avail + 1;
   trendBox.querySelector(".lg").innerHTML = hasRef ? `<span><i></i>This facility</span><span><i class="d"></i>${esc(r.state)} average</span>` : "";
   trendBox.querySelector(".note").innerHTML = n < 2 ? "Only one month stored so far. A new point is added with each monthly CMS upload." :
-    `${n} months stored (${monthLabel(months[0], true)} to ${monthLabel(months[n - 1], true)})${span + 1 > n ? `; ${span + 1 - n} month(s) in between not uploaded yet` : ""}. Months are CMS processing months.`;
+    `${scrollable ? "&#9664; Scroll the graph left for earlier months. " : ""}${n} months stored (${monthLabel(months[0], true)} to ${monthLabel(months[n - 1], true)})${span + 1 > n ? `; ${span + 1 - n} month(s) in between not uploaded yet` : ""}. Months are CMS processing months.`;
   const read = trendBox.querySelector(".read");
   const show = i => {
     read.innerHTML = `${monthLabel(months[i], true)}: ${fmtTrend(k, ys[i])}` + (hasRef && ref[i] != null ? ` <span style="font-weight:400;color:var(--muted)">(${esc(r.state)} avg ${fmtTrend(k, ref[i])})</span>` : "");
@@ -737,8 +753,8 @@ function openTrend(ccn, k, anchor) {
     const vl = trendBox.querySelector(".vline"); vl.setAttribute("x1", x(i)); vl.setAttribute("x2", x(i));
   };
   const lastI = ys.reduce((a, v, i) => v != null ? i : a, n - 1);
-  trendBox.querySelectorAll(".hit").forEach(h => { const i = +h.dataset.i; h.addEventListener("mouseenter", () => show(i)); h.addEventListener("click", ev => { ev.stopPropagation(); show(i); }); });
-  trendBox.querySelector("svg").addEventListener("mouseleave", () => show(lastI));
+  trendBox.querySelectorAll(".hit").forEach(h => { const i = +h.dataset.i; h.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") show(i); }); h.addEventListener("click", ev => { ev.stopPropagation(); show(i); }); });
+  sc.querySelector("svg").addEventListener("mouseleave", () => show(lastI));
   if (n) show(lastI);
   // position next to the clicked value (a bottom sheet on phones)
   trendBox.classList.add("open");
